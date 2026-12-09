@@ -5,19 +5,29 @@ import streamlit as st
 
 st.title("WattCast — Tamil Nadu Electricity Demand & Heat Sensitivity")
 
+
 @st.cache_data
-def load_assets():
-    merged = pd.read_csv("merged.csv")
-    merged["date"] = pd.to_datetime(merged["date"])
-    merged = merged.sort_values("date").reset_index(drop=True)
-    bundle = joblib.load("model.joblib")
-    return merged, bundle
+def load_data():
+    df = pd.read_csv("merged.csv")
+    df["date"] = pd.to_datetime(df["date"])
+    df = df.sort_values("date").reset_index(drop=True)
+    return df
 
-df, bundle = load_assets()
+
+@st.cache_data
+def load_bundle():
+    return joblib.load("model.joblib")
+
+
+df = load_data()
+bundle = load_bundle()
+
 model = bundle["model"]
+feature_cols = bundle["feature_cols"]
 peak_cutoff_mu = float(bundle["peak_cutoff_mu"])
+defaults = bundle["defaults"]
 
-dow_map = {
+dow_options = {
     "Monday": 0,
     "Tuesday": 1,
     "Wednesday": 2,
@@ -37,40 +47,55 @@ selected_temp = st.slider(
     value=33.0,
     step=0.5,
 )
-selected_dow_label = st.selectbox("Day of Week", list(dow_map.keys()), index=0)
-selected_dow = dow_map[selected_dow_label]
+selected_day_label = st.selectbox("Day of Week", list(dow_options.keys()), index=0)
+selected_dow = dow_options[selected_day_label]
 
-def predict_demand(temp_val: float, dow_val: int) -> float:
-    row = pd.DataFrame([{
-        "lag1": bundle["default_lag1"],
-        "lag7": bundle["default_lag7"],
-        "dow": dow_val,
-        "temp_max": temp_val,
-        "temp_lag1": bundle["default_temp_lag1"],
-        "temp_rolling3": (bundle["default_temp_rolling3"] * 2 + temp_val) / 3.0,
-    }])[bundle["feature_cols"]]
+
+def predict_for_temp(temp_c: float) -> float:
+    # Keep 3-day rolling mean consistent with the selected temperature and prior 2-day default
+    rolling3 = (defaults["temp_lag1"] + defaults["temp_rolling3"] + temp_c) / 3.0
+    row = pd.DataFrame(
+        [
+            {
+                "lag1": defaults["lag1"],
+                "lag7": defaults["lag7"],
+                "dow": selected_dow,
+                "temp_max": temp_c,
+                "temp_lag1": defaults["temp_lag1"],
+                "temp_rolling3": rolling3,
+            }
+        ]
+    )[feature_cols]
     return float(model.predict(row)[0])
 
-pred_mu = predict_demand(selected_temp, selected_dow)
-hotter_mu = predict_demand(selected_temp + 2.0, selected_dow)
-delta_2c = hotter_mu - pred_mu
-peak_status = "HIGH (Peak Alert)" if pred_mu > peak_cutoff_mu else "Normal"
 
-st.metric("Predicted Demand (MU)", f"{pred_mu:.2f} MU")
-st.metric("Peak-Day Risk", f"{peak_status} (Cutoff: {peak_cutoff_mu:.2f} MU)")
-st.metric("What If +2°C Hotter?", f"{hotter_mu:.2f} MU", delta=f"{delta_2c:+.2f} MU")
+pred_mu = predict_for_temp(selected_temp)
+hotter_2c_mu = predict_for_temp(selected_temp + 2.0)
+diff_2c_mu = hotter_2c_mu - pred_mu
 
-# Heat-sensitivity chart (1°C bins)
-bins = list(range(int(np.floor(df["temp_max"].min())), int(np.ceil(df["temp_max"].max())) + 2))
-binned = df.copy()
-binned["temp_bin"] = pd.cut(binned["temp_max"], bins=bins, right=False)
-sens_df = (
-    binned.groupby("temp_bin", observed=False)["demand"]
+is_peak = pred_mu > peak_cutoff_mu
+risk_label = "HIGH RISK (Peak Alert)" if is_peak else "Normal"
+
+st.metric("Predicted Demand", f"{pred_mu:.2f} MU")
+st.metric("Peak-Day Risk", f"{risk_label} (90th pct: {peak_cutoff_mu:.2f} MU)")
+st.metric("What If +2°C Hotter?", f"{hotter_2c_mu:.2f} MU", delta=f"{diff_2c_mu:+.2f} MU")
+
+# 1°C temperature-bin heat sensitivity line chart
+min_bin = int(np.floor(df["temp_max"].min()))
+max_bin = int(np.ceil(df["temp_max"].max()))
+bins = list(range(min_bin, max_bin + 2))
+
+binned_df = df.copy()
+binned_df["temp_bin"] = pd.cut(binned_df["temp_max"], bins=bins, right=False)
+heat_curve = (
+    binned_df.groupby("temp_bin", observed=False)["demand"]
     .mean()
     .dropna()
     .reset_index()
 )
-sens_df["temp_c"] = [iv.left + 0.5 for iv in sens_df["temp_bin"]]
-sens_chart = sens_df.set_index("temp_c")[["demand"]].rename(columns={"demand": "Mean Demand (MU)"})
+heat_curve["bin_center_c"] = [interval.left + 0.5 for interval in heat_curve["temp_bin"]]
+chart_data = heat_curve.set_index("bin_center_c")[["demand"]].rename(
+    columns={"demand": "Average Demand (MU)"}
+)
 
-st.line_chart(sens_chart)
+st.line_chart(chart_data)

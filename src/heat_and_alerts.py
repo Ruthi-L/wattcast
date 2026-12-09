@@ -41,10 +41,10 @@ plt.xlabel("Temperature Bin Lower Edge / Center (°C)")
 plt.ylabel("Mean Energy Met (MU)")
 plt.grid(True, linestyle="--", alpha=0.4)
 plt.tight_layout()
-plt.savefig("day3_heat_sensitivity.png", dpi=150)
+plt.savefig("assets/heat_sensitivity.png", dpi=150)
 
 # Inspect the plot or set a threshold (e.g. 32.0 or 33.0 °C) where demand rises more steeply
-THRESHOLD_TEMP = 32.0  # Adjust after inspecting day3_heat_sensitivity.png
+THRESHOLD_TEMP = 32.0  # Adjust after inspecting assets/heat_sensitivityy.png
 df["dow"] = df["date"].dt.day_of_week
 above_df = df[df["temp_max"] >= THRESHOLD_TEMP].copy()
 
@@ -119,7 +119,7 @@ for i in range(2):
         ax.text(j, i, str(cm[i, j]), ha="center", va="center", color="black", fontsize=12)
 fig.colorbar(im, ax=ax)
 plt.tight_layout()
-plt.savefig("day3_peak_alert_cm.png", dpi=150)
+plt.savefig("assets/peak_alert_confusion_matrix.png", dpi=150)
 
 pd.DataFrame([{
     "threshold_temp_C": THRESHOLD_TEMP,
@@ -133,4 +133,4 @@ pd.DataFrame([{
     "fp": int(cm[0, 1]),
     "fn": int(cm[1, 0]),
     "tp": int(cm[1, 1]),
-}]).to_csv("day3_summary.csv", index=False)
+}]).to_csv("outputs/alert_and_heat_summary.csv", index=False)

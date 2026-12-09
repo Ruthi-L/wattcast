@@ -88,7 +88,7 @@ for r in rows:
 results_df = pd.DataFrame(rows)
 print("\n=== MODEL COMPARISON TABLE ===")
 print(results_df.to_string(index=False))
-results_df.to_csv("day2_results.csv", index=False)
+results_df.to_csv("outputs/backtest_results.csv", index=False)
 
 # 5. Plot predicted vs actual on the last 60 days
 best_pred = fitted_preds["HistGradientBoosting"]
@@ -102,7 +102,7 @@ plt.legend()
 plt.xticks(rotation=30)
 plt.grid(True, linestyle="--", alpha=0.4)
 plt.tight_layout()
-plt.savefig("day2_pred_vs_actual.png", dpi=150)
+plt.savefig("assets/pred_vs_actual.png", dpi=150)
 
 # 6. Top 5 worst error days in the 60-day test window
 test_diag = test_df.copy()
