@@ -1,0 +1,5 @@
+Model,60d_MAE_MU,60d_MAPE_%,CV5_MAE_MU,CV5_MAPE_%
+Baseline: lag1 (yesterday),35.96,10.44,-,-
+Baseline: lag7 (same weekday last wk),44.22,12.76,-,-
+LinearRegression,31.74,8.96,33.52,10.12
+HistGradientBoosting,30.9,8.87,37.08,11.25
